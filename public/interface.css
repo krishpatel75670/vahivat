@@ -1,0 +1,13 @@
+﻿.mast,.welcome{font-family:system-ui,"Nirmala UI",sans-serif}
+.mast{background:#104b49;color:#fff;border-bottom:3px solid #e3ad52}
+.bar,.tabs{max-width:1088px;margin:auto;padding:0 26px;box-sizing:content-box}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:80px}
+.identity,.controls,.tabs{display:flex;align-items:center}.identity{gap:12px}.identity img{width:50px;height:50px;border-radius:13px}
+.identity strong,.identity small{display:block}.identity strong{font-size:26px;line-height:1.35}.identity small{color:#d7eae3;font-size:13px}
+.controls,.tabs{gap:6px}.mast button{font:inherit;cursor:pointer;min-height:44px;color:inherit}.controls button{background:transparent;border:1px solid #68938b;border-radius:24px;padding:4px 16px;font-weight:600}
+.navigation{background:#0b403e}.tabs{flex-wrap:wrap}.tabs button{border:0;border-bottom:3px solid transparent;background:transparent;padding:9px 18px;color:#d8e6dd}.tabs button[aria-current]{color:white;border-color:#f6bc56;background:#175451}.mast button:hover{background:#20615c}.mast button:focus-visible,.welcome :focus-visible{outline:3px solid #e5af50;outline-offset:2px}
+.welcome{width:100%;max-width:880px;margin:clamp(12px,5vh,68px) auto;display:grid;grid-template-columns:.87fr 1.13fr;background:white;border-radius:24px;overflow:hidden;box-shadow:0 10px 40px #183d3213;border:1px solid #dfe5db}
+.welcome-art{box-sizing:border-box;background:#e4eee2;padding:42px 34px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;color:#174d46}
+.welcome-art img{width:100px;height:100px;border-radius:24px}.welcome-art h1{font-size:40px;line-height:1.35;margin:18px 0 6px}.welcome-art p{font-size:17px;line-height:1.65;margin:0}
+.welcome-form{min-width:0;padding:36px;display:flex;flex-direction:column;gap:17px}
+@media(max-width:700px){.bar,.tabs{padding:0 14px}.bar{min-height:68px}.identity{gap:7px}.identity img{width:36px;height:36px;border-radius:9px}.identity strong{font-size:21px}.identity small{display:none}.controls button{font-size:14px;padding:4px 11px}.navigation:not(.expanded){display:none}.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-block:8px}.tabs button{padding:6px;border-radius:6px}.welcome{grid-template-columns:1fr;max-width:450px;margin:4px auto;border-radius:18px}.welcome-art{padding:18px 22px}.welcome-art img,.welcome-art h1{display:none}.welcome-art p{font-size:16px}.welcome-form{padding:22px;gap:15px}}
