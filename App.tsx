@@ -28,9 +28,6 @@ function Field({label,value,set,hint,...props}:{label:string,value:string,set:(v
 function Title({children}:{children:React.ReactNode}){return <Text accessibilityRole="header" style={s.sectionTitle}>{children}</Text>}
 function Chip({value,label}:{value:string,label:string}){return <View style={[s.chip,value==='pending'&&{backgroundColor:'#fff0d4'},value==='rejected'&&{backgroundColor:'#fbe7e0'}]}><Text style={s.label}>{label}</Text></View>}
 function Panel({children}:{children:React.ReactNode}){return <View style={s.panel}>{children}</View>}
-function Stats({label,value,caption,lang,net=false}:{label:string,value:number,caption?:string,lang:Lang,net?:boolean}){
- return <View style={s.stat}><Text style={s.kicker}>{label}</Text><Text style={[s.amount,net&&value<0&&{color:'#9d3424'}]}>{net&&value>0?'+':''}{money(value,lang)}</Text>{caption&&<Text style={s.muted}>{caption}</Text>}</View>;
-}
 export default function App(){
  const {width}=useWindowDimensions();
  const [lang,setLang]=useState<Lang>('gu'),[ready,setReady]=useState(false);
@@ -72,6 +69,9 @@ export default function App(){
  const options=(labels:readonly string[],value:string,onSelect:(x:string)=>void)=><View style={s.row}>{labels.map(v=><Btn key={v} label={t(v)} selected={v===value} onPress={()=>onSelect(v)}/>)}</View>;
  const allIncome=data?.members.reduce((total,m)=>total+m.income,0)||0, allExpense=data?.members.reduce((total,m)=>total+m.expense,0)||0;
  const balance=allIncome-allExpense;
+ const flowShare=(amount:number)=>(allIncome+allExpense?100*amount/(allIncome+allExpense):0)+'%';
+ const listedMembers=data?.members.filter(m=>!m.removedAt||m.income||m.expense)??[];
+ const visibleEntries=data?.entries.filter(e=>member===null||e.memberId===member)??[];
  const netLabel=(value:number)=>value===0?w.even:value>0?w.surplus:w.deficit;
  const submitEntry=()=>task(async()=>{
   const raw=draft.amount.trim().replace(/[૦-૯]/g, digit=>String(digit.charCodeAt(0)-'૦'.charCodeAt(0)));
@@ -91,7 +91,7 @@ export default function App(){
    {main&&!m.removedAt&&m.role!=='main'&&<Btn label={w.removeMember} tone="warm" onPress={()=>{setRemoving(m);go('removeMember');}}/>}</View>{branches}</View>;
  }
  return <View style={s.root}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
-  <link rel="stylesheet" href="/interface.css"/><link rel="icon" href="/vahivat.png"/>
+  <link rel="stylesheet" href="/interface.css?v=2"/><link rel="icon" href="/vahivat.png"/>
   <header className="mast"><div className="bar">
    <div className="identity"><img src="/vahivat.png" alt=""/><div><strong>{lang==='gu'?'વહીવટ':'Vahivat'}</strong><small>{w.tag}</small></div></div>
    <div className="controls"><button onClick={changeLang}>{lang==='gu'?'English':'ગુજરાતી'}</button>
@@ -126,17 +126,31 @@ export default function App(){
     <Field label={w.newPassword} value={next} set={setNext} secureTextEntry autoComplete="new-password" maxLength={128} hint={w.passwordRule}/>
     <Btn label={w.save} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('password','POST',{oldPassword:secret,password:next}));setSecret('');setNext('');go('dashboard');setNotice('saved');})}/>
    </Panel></View>:<>
-   {(page==='dashboard'||page==='transactions')&&<View style={s.top}><View style={{flexGrow:1}}><Text style={s.kicker}>{data.family}</Text><Text accessibilityRole="header" style={s.hero}>{page==='dashboard'?w.dashboard:w.ledger}</Text><Text style={s.muted}>{page==='dashboard'?w.netIntro:w.familyIntro}</Text></View>
-    <View style={s.row}><Btn label={w.addIncome} onPress={()=>openEntry('income')} tone="outline"/><Btn label={w.addExpense} onPress={()=>openEntry('expense')} tone="primary"/></View></View>}
+   {(page==='dashboard'||page==='transactions')&&<section className="ledger-intro">
+    <div><span className="family-label">{data.family}</span><h1>{page==='dashboard'?w.dashboard:w.ledger}</h1></div>
+    <div className="ledger-actions"><button onClick={()=>openEntry('income')}>{w.addIncome}</button><button className="solid" onClick={()=>openEntry('expense')}>{w.addExpense}</button></div>
+   </section>}
    {page==='dashboard'&&<>
-    <View style={s.stats}><Stats label={w.income} value={allIncome} lang={lang}/><Stats label={w.expense} value={allExpense} lang={lang}/><Stats label={w.balance} value={balance} caption={netLabel(balance)} lang={lang} net/></View>
-    <Panel><Title>{w.byMember}</Title>{data.members.filter(m=>!m.removedAt||m.income||m.expense).map(m=><View style={s.record} key={m.id}><View style={s.recordHead}><Pressable accessibilityRole="button" onPress={()=>pick(m.id)}><Text style={s.link}>{m.name}</Text></Pressable><Chip value={m.role} label={m.removedAt?w.formerMember:t(m.relation)}/></View>
-    <View style={s.memberStats}><Text style={s.muted}>{w.income}: <Text style={s.label}>{money(m.income,lang)}</Text></Text><Text style={s.muted}>{w.expense}: <Text style={s.label}>{money(m.expense,lang)}</Text></Text><Text style={s.muted}>{w.balance}: <Text style={[s.label,m.income<m.expense&&{color:'#9d3424'}]}>{m.income>m.expense?'+':''}{money(m.income-m.expense,lang)}</Text></Text></View></View>)}</Panel>
+    <section className="overview" aria-label={w.balance}>
+     <div className="balance-card"><span>{w.balance}</span><strong>{balance>0?'+':''}{money(balance,lang)}</strong><small>{netLabel(balance)}</small></div>
+     <div className="flow-card"><span>{w.income}</span><strong>{money(allIncome,lang)}</strong><div className="meter" aria-hidden="true"><i style={{width:flowShare(allIncome)}}/></div></div>
+     <div className="flow-card outgoing"><span>{w.expense}</span><strong>{money(allExpense,lang)}</strong><div className="meter" aria-hidden="true"><i style={{width:flowShare(allExpense)}}/></div></div>
+    </section>
+    <section className="book"><h2>{w.byMember}</h2><div className="member-grid">
+     {listedMembers.map(m=><button className="member-card" key={m.id} onClick={()=>pick(m.id)}>
+      <span className="person-line"><span><b>{m.name}</b><small>{m.removedAt?w.formerMember:t(m.relation)}</small></span><span aria-hidden="true">→</span></span>
+      <span className="member-figures">{([[w.income,m.income],[w.expense,m.expense],[w.balance,m.income-m.expense]] as const).map(([label,value])=><span key={label}><small>{label}</small><b>{label===w.balance&&value>0?'+':''}{money(value,lang)}</b></span>)}</span>
+     </button>)}
+    </div></section>
    </>}
-   {page==='transactions'&&<><View style={s.row}><Btn label={w.allMembers} selected={member===null} onPress={()=>pick(null)}/>{data.members.filter(m=>!m.removedAt||m.income||m.expense).map(m=><Btn key={m.id} label={m.name+(m.removedAt?' · '+w.formerMember:'')} selected={member===m.id} onPress={()=>pick(m.id)}/>)}</View>
-    <Panel>{data.entries.filter(x=>member===null||x.memberId===member).length===0&&<Text style={s.muted}>{w.noEntries}</Text>}
-    {data.entries.filter(x=>member===null||x.memberId===member).map(e=><View style={s.record} key={e.id}><View style={s.recordHead}><View style={{flexShrink:1}}><Text style={s.entryTitle}>{e.title}</Text><Text style={s.muted}>{getName(e.memberId)} · {t(e.category)} · {e.date}</Text>{!!e.place&&<Text style={s.muted}>{e.place}</Text>}</View><Text style={[s.money,e.kind==='expense'&&{color:'#9d3424'}]}>{e.kind==='income'?'+':'−'}{money(e.amount,lang)}</Text></View>
-     {data.requests.some(r=>r.entryId===e.id&&r.status==='pending')?<Chip label={w.pending} value="pending"/>:<View style={s.row}><Btn label={w.edit} onPress={()=>openEntry(e.kind,e)}/><Btn label={w.requestDelete} onPress={()=>promptDelete(e)} tone="warm"/></View>}</View>)}</Panel></>}
+   {page==='transactions'&&<section className="book">
+    <div className="ledger-filter"><label htmlFor="ledger-member">{w.member}</label><select id="ledger-member" value={member??''} onChange={e=>pick(e.target.value?Number(e.target.value):null)}>
+     <option value="">{w.allMembers}</option>{listedMembers.map(m=><option key={m.id} value={m.id}>{m.name}{m.removedAt?' · '+w.formerMember:''}</option>)}</select></div>
+    {visibleEntries.length===0&&<p>{w.noEntries}</p>}
+    {visibleEntries.map(e=><article className="transaction" key={e.id}><div className="transaction-info"><small>{getName(e.memberId)} · {e.date}</small><h3>{e.title}</h3><p>{t(e.category)}{e.place?' · '+e.place:''}</p></div>
+     <strong className={'entry-amount '+e.kind}>{e.kind==='income'?'+':'−'}{money(e.amount,lang)}</strong>
+     <div className="entry-tools">{data.requests.some(r=>r.entryId===e.id&&r.status==='pending')?<Chip label={w.pending} value="pending"/>:<><button onClick={()=>openEntry(e.kind,e)}>{w.edit}</button><button onClick={()=>promptDelete(e)}>{w.requestDelete}</button></>}</div>
+    </article>)}</section>}
    {page==='family'&&<Panel><View style={s.recordHead}><Title>{w.family}</Title>{main&&<Btn label={w.addMember} tone="primary" onPress={()=>{setPerson({name:'',relation:'',relativeId:null,phone:'',gender:'',password:''});go('addMember');}}/>}</View><Text style={s.muted}>{w.graphIntro}</Text>
     {data.members.filter(m=>m.relativeId===null).map(m=>branch(m))}</Panel>}
    {page==='requests'&&<Panel><Title>{w.requests}</Title>{data.requests.length===0&&<Text style={s.muted}>{w.noRequests}</Text>}{data.requests.map(r=>{const entry=data.entries.find(e=>e.id===r.entryId);return <View key={r.id} style={s.record}><View style={s.recordHead}><View><Text style={s.entryTitle}>{r.title}</Text>{entry&&<Text style={s.label}>{getName(entry.memberId)} · {t(entry.kind)} · {money(entry.amount,lang)} · {entry.date}</Text>}<Text style={s.muted}>{r.requester}{r.reason?' · '+r.reason:''}</Text></View><Chip value={r.status} label={t(r.status)}/></View>

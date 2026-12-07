@@ -11,3 +11,48 @@
 .welcome-art img{width:100px;height:100px;border-radius:24px}.welcome-art h1{font-size:40px;line-height:1.35;margin:18px 0 6px}.welcome-art p{font-size:17px;line-height:1.65;margin:0}
 .welcome-form{min-width:0;padding:36px;display:flex;flex-direction:column;gap:17px}
 @media(max-width:700px){.bar,.tabs{padding:0 14px}.bar{min-height:68px}.identity{gap:7px}.identity img{width:36px;height:36px;border-radius:9px}.identity strong{font-size:21px}.identity small{display:none}.controls button{font-size:14px;padding:4px 11px}.navigation:not(.expanded){display:none}.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-block:8px}.tabs button{padding:6px;border-radius:6px}.welcome{grid-template-columns:1fr;max-width:450px;margin:4px auto;border-radius:18px}.welcome-art{padding:18px 22px}.welcome-art img,.welcome-art h1{display:none}.welcome-art p{font-size:16px}.welcome-form{padding:22px;gap:15px}}
+
+/* The ledger uses the same reading order at every width. */
+.ledger-intro,.overview,.book {font-family:system-ui,"Nirmala UI",sans-serif;color:#193c35}
+.ledger-intro {display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:16px;margin:6px 0}
+.family-label,.book small {color:#536960}
+.family-label {font-size:.92rem;font-weight:650}
+.ledger-intro h1,.book h2,.transaction h3 {margin:0;line-height:1.35}
+.ledger-intro h1 {font-size:clamp(1.85rem,4vw,3rem);letter-spacing:-.025em}
+.ledger-actions,.entry-tools {display:flex;gap:8px;flex-wrap:wrap}
+.ledger-actions button,.entry-tools button,.member-card,.ledger-filter select {font:inherit;color:inherit;cursor:pointer}
+.ledger-actions button,.ledger-filter select {border:1px solid #b8c9bf;background:white;border-radius:12px;padding:10px 17px;min-height:46px}
+.ledger-actions button {font-weight:650}
+.ledger-actions .solid {background:#165448;color:white;border-color:#165448}
+.overview {display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px}
+.balance-card,.flow-card {min-width:0;border-radius:18px;padding:clamp(16px,2.3vw,30px);display:flex;flex-direction:column;justify-content:center;gap:8px}
+.balance-card {background:#124940;color:#fff;border-bottom:4px solid #dea853}
+.balance-card strong,.flow-card strong {font-size:clamp(1.35rem,2.8vw,2.45rem);line-height:1.25;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.balance-card small {color:#deedda}
+.flow-card {background:#e5efe8}.flow-card.outgoing {background:#f7eade}
+.meter {height:5px;background:#cbdcd0;border-radius:5px;margin-top:8px;overflow:hidden}
+.meter i {height:100%;display:block;background:#43816b}.outgoing .meter {background:#ebd6c5}.outgoing .meter i {background:#af673b}
+.book {background:#fff;border:1px solid #dae2d9;border-radius:20px;padding:clamp(16px,2.4vw,30px)}
+.book h2 {font-size:1.4rem;margin-bottom:18px}
+.member-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.member-card {min-width:0;border:1px solid #d9e2d9;background:#fbfcf9;border-radius:14px;text-align:start;padding:17px}
+.member-card:hover {background:#f1f7ef;border-color:#93afa0}
+.person-line,.member-figures {display:flex;align-items:start;justify-content:space-between;gap:12px}
+.person-line b {font-size:1.12rem}.person-line small,.member-figures small {display:block}
+.member-figures {margin-top:14px;padding-top:13px;border-top:1px solid #dfe5dc;flex-wrap:wrap}
+.member-card b,.transaction h3,.entry-amount {overflow-wrap:anywhere}
+.member-figures b {font-size:.96rem;font-variant-numeric:tabular-nums}
+.ledger-filter {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;font-weight:650}
+.ledger-filter select {max-width:100%}
+.transaction {border-top:1px solid #dce4db;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 16px;padding:16px 0}
+.transaction p {margin:3px 0;color:#536960}.transaction h3 {font-size:1.1rem;margin-top:3px}
+.entry-amount {font-variant-numeric:tabular-nums;color:#22644d}.entry-amount.expense {color:#8b4833}
+.entry-tools {grid-column:1/-1}.entry-tools button {background:transparent;border:0;min-height:44px;padding:4px 8px;text-decoration:underline;text-underline-offset:4px}
+.book :focus-visible,.ledger-actions :focus-visible {outline:3px solid #a86613;outline-offset:2px}
+@media(max-width:700px){
+ .overview {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .balance-card {grid-column:1/-1}.balance-card strong {font-size:2.2rem}
+ .ledger-actions {width:100%}.ledger-actions button {flex:1;padding:9px}
+ .book {padding:15px}.entry-amount {max-width:36vw}
+ .welcome-art {border-left:5px solid #ddac58}
+}

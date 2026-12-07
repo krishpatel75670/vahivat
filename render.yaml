@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: vahivat
+    runtime: node
+    plan: starter
+    region: singapore
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build:web
+    startCommand: VAHIVAT_ORIGIN="$RENDER_EXTERNAL_URL" node server/index.ts
+    healthCheckPath: /
+    disk:
+      name: family-ledger
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: VAHIVAT_DB
+        value: /var/data/vahivat.sqlite
+      - key: EXPO_PUBLIC_VAHIVAT_PREVIEW
+        value: "0"
