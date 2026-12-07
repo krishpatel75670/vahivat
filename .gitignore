@@ -4,3 +4,8 @@ dist/
 data/
 .env*
 !.env.example
+
+android-app/build/
+*.p12
+*.jks
+*.keystore

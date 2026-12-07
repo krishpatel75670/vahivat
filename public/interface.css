@@ -1,4 +1,4 @@
-﻿.mast,.welcome{font-family:system-ui,"Nirmala UI",sans-serif}
+.mast,.welcome{font-family:system-ui,"Nirmala UI",sans-serif}
 .mast{background:#104b49;color:#fff;border-bottom:3px solid #e3ad52}
 .bar,.tabs{max-width:1088px;margin:auto;padding:0 26px;box-sizing:content-box}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:80px}
@@ -56,3 +56,11 @@
  .book {padding:15px}.entry-amount {max-width:36vw}
  .welcome-art {border-left:5px solid #ddac58}
 }
+
+.controls .mobile-menu {display:none}
+@media(max-width:700px){.controls .mobile-menu {display:inline-grid;place-items:center;width:44px;padding:0;font-size:23px;line-height:1}}
+
+.app-dock {display:flex;flex:none;background:#fffdf8;border-top:1px solid #cad7cb;box-shadow:0 -3px 16px #173d310b;padding:4px 5px max(4px,env(safe-area-inset-bottom));gap:4px}
+.app-dock button {flex:1;min-width:0;min-height:54px;padding:4px;border:0;border-radius:12px;background:transparent;font:600 14px/1.4 system-ui,sans-serif;color:#476259}
+.app-dock span {display:block;font-size:22px;line-height:24px}
+.app-dock button[aria-current] {background:#dfede4;color:#124a39}

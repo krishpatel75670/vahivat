@@ -5,6 +5,7 @@ import {categories,relations,genders,children} from './shared';
 import type {Kind,Entry,Member,Snapshot} from './shared';
 import {en,gu} from './words';
 import {previewApi} from './preview';
+const androidApp=process.env.EXPO_PUBLIC_ANDROID_APP==='1';
 const demo=process.env.EXPO_PUBLIC_VAHIVAT_PREVIEW==='1';
 import type {Word} from './words';
 type Lang='en'|'gu';
@@ -38,6 +39,7 @@ export default function App(){
  const [user,setUser]=useState(''),[secret,setSecret]=useState(''),[next,setNext]=useState('');
  const [member,setMember]=useState<number|null>(null),[edit,setEdit]=useState<Entry|null>(null),[target,setTarget]=useState<Entry|null>(null),[reason,setReason]=useState('');
  const [removing,setRemoving]=useState<Member|null>(null),[menuOpen,setMenuOpen]=useState(false);
+ const [passwordOpen,setPasswordOpen]=useState(false);
  const [draft,setDraft]=useState(initial());
  const [person,setPerson]=useState({name:'',relation:'',relativeId:null as number|null,phone:'',gender:'',password:''});
  const w=lang==='gu'?gu:en;
@@ -59,13 +61,26 @@ export default function App(){
   document.addEventListener('visibilitychange',sync);
   return ()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',sync);};
  },[accountId,page,busy]);
- const go=(p:Page)=>{setMenuOpen(false);setPage(p);setErr('');setNotice('');};
+ const go=(p:Page)=>{setMenuOpen(false);setPasswordOpen(false);setSecret('');setNext('');setPage(p);setErr('');setNotice('');};
  const changeLang=()=>{const n=lang==='en'?'gu':'en';setLang(n);try{localStorage.setItem('vahivat-language',n);document.documentElement.lang=n;}catch{}};
  const task=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setErr('');setNotice('');try{await fn();}catch(e){const code=e instanceof Error?e.message:'network';if(code==='signInRequired')setData(null);setErr(code in w?code:'network');}finally{setBusy(false);}};
  const openEntry=(kind:Kind,e?:Entry)=>{setEdit(e||null);setDraft(initial(e,kind));go('entry');};
  const pick=(m:number|null)=>{setMember(m);go('transactions');};
  const promptDelete=(e:Entry)=>{setTarget(e);setReason('');go('request');};
  const main=data?.me.role==='main', forced=data?.passwordRequired;
+ useEffect(()=>{
+  if(!androidApp)return;
+  function back(event:Event){
+   if(menuOpen)setMenuOpen(false);
+   else if(register){setRegister(false);setSecret('');}
+   else if(passwordOpen)go('profile');
+   else if(data&&!forced&&page!=='dashboard')go(page==='entry'||page==='request'?'transactions':page==='addMember'||page==='removeMember'?'family':'dashboard');
+   else return;
+   event.preventDefault();
+  }
+  window.addEventListener('vahivat-back',back);
+  return ()=>window.removeEventListener('vahivat-back',back);
+ });
  const getName=(id:number)=>data?.members.find(m=>m.id===id)?.name||'';
  const options=(labels:readonly string[],value:string,onSelect:(x:string)=>void)=><View style={s.row}>{labels.map(v=><Btn key={v} label={t(v)} selected={v===value} onPress={()=>onSelect(v)}/>)}</View>;
  const allIncome=data?.members.reduce((total,m)=>total+m.income,0)||0, allExpense=data?.members.reduce((total,m)=>total+m.expense,0)||0;
@@ -92,18 +107,18 @@ export default function App(){
    {main&&!m.removedAt&&m.role!=='main'&&<Btn label={w.removeMember} tone="warm" onPress={()=>{setRemoving(m);go('removeMember');}}/>}</View>{branches}</View>;
  }
  return <View style={s.root}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
-  <link rel="stylesheet" href="/interface.css?v=2"/><link rel="icon" href="/vahivat.png"/>
+  <link rel="stylesheet" href="/interface.css?v=3"/><link rel="icon" href="/vahivat.png"/>
   <header className="mast"><div className="bar">
    <div className="identity"><img src="/vahivat.png" alt=""/><div><strong>{lang==='gu'?'વહીવટ':'Vahivat'}</strong><small>{w.tag}</small></div></div>
    <div className="controls"><button onClick={changeLang}>{lang==='gu'?'English':'ગુજરાતી'}</button>
-   {data&&<button aria-expanded={menuOpen} aria-controls="navigation" onClick={()=>setMenuOpen(!menuOpen)}>{w.menu} {menuOpen?'▴':'▾'}</button>}</div>
+   {data&&<button className="mobile-menu" aria-label={w.menu} aria-expanded={menuOpen} aria-controls="navigation" onClick={()=>setMenuOpen(!menuOpen)}><span aria-hidden="true">{menuOpen?'×':'☰'}</span></button>}</div>
   </div>
   {data&&<nav id="navigation" className={'navigation'+(menuOpen?' expanded':'')} aria-label={w.menu}><div className="tabs">
    {!forced&&(['dashboard','transactions','family','requests'] as const).map(n=>{
     const active=n===page||(n==='family'&&['removeMember','addMember'].includes(page))||(n==='transactions'&&['entry','request'].includes(page));
     return <button key={n} aria-current={active?'page':undefined} onClick={()=>n==='transactions'?pick(null):go(n)}>{w[n]}</button>;
    })}
-   {menuOpen&&!demo&&<>{!forced&&<button onClick={()=>go('profile')}>{w.profile}</button>}<button disabled={busy} onClick={()=>task(async()=>{await api('logout','POST',{});setData(null);setSecret('');setNext('');go('dashboard');})}>{w.signOut}</button></>}
+   {!demo&&<>{!forced&&<button aria-current={page==='profile'?'page':undefined} onClick={()=>go('profile')}>{w.profile}</button>}<button disabled={busy} onClick={()=>task(async()=>{await api('logout','POST',{});setData(null);setSecret('');setNext('');go('dashboard');})}>{w.signOut}</button></>}
   </div></nav>}</header>
   <View style={[s.shell,s.content,width<500&&{paddingHorizontal:14}]}>
    {demo&&<View style={s.ok}><Text style={s.label}>{lang==='gu'?'નમૂનો · અહીં સાચી વ્યક્તિગત કે નાણાકીય માહિતી ન લખો. ફરી ખોલવાથી ફેરફારો દૂર થશે.':'Sample preview · Use fictional information only. Changes reset when you reload.'}</Text></View>}
@@ -126,10 +141,11 @@ export default function App(){
     </>}<Btn label={register?w.backToLogin:w.createAccount} disabled={busy} onPress={()=>{setSecret('');setErr('');setNotice('');setRegister(!register);}}/>
    </div></section>:forced||page==='profile'?<View style={s.auth}><Panel><Title>{w.profile}</Title>
     {[[w.name,data.me.name],[w.username,data.me.username],[w.familyName,data.family],[w.relation,t(data.me.relation)],[w.gender,t(data.me.gender)],[w.phone,data.me.phone||'—']].map(([label,value])=><View key={label} style={s.recordHead}><Text style={s.muted}>{label}</Text><Text style={s.label}>{value}</Text></View>)}
-    </Panel><Panel><Title>{w.password}</Title>{forced&&<Text style={s.muted}>{w.changeFirst}</Text>}
+    </Panel><Panel>{!forced&&!passwordOpen?<Btn label={w.password} onPress={()=>setPasswordOpen(true)}/>:<><Title>{w.password}</Title>{forced&&<Text style={s.muted}>{w.changeFirst}</Text>}
     <Field label={w.oldPassword} value={secret} set={setSecret} secureTextEntry autoComplete="current-password" maxLength={128}/>
     <Field label={w.newPassword} value={next} set={setNext} secureTextEntry autoComplete="new-password" maxLength={128} hint={w.passwordRule}/>
     <Btn label={w.save} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('password','POST',{oldPassword:secret,password:next}));setSecret('');setNext('');go('profile');setNotice('saved');})}/>
+    {!forced&&<Btn label={w.cancel} disabled={busy} onPress={()=>go('profile')}/>}</>}
    </Panel></View>:<>
    {(page==='dashboard'||page==='transactions')&&<section className="ledger-intro">
     <div><span className="family-label">{data.family}</span><h1>{page==='dashboard'?w.dashboard:w.ledger}</h1></div>
@@ -188,7 +204,10 @@ export default function App(){
     <View style={s.row}><Btn label={w.sendRequest} tone="warm" disabled={busy} onPress={()=>task(async()=>{setData(await api('entries/'+target.id+'/request','POST',{reason}));go('requests');setNotice('requestSent');})}/><Btn label={w.cancel} onPress={()=>go('transactions')}/></View>
    </Panel>}
    </>}
-  </View></ScrollView></View>;
+  </View></ScrollView>
+  {androidApp&&data&&!forced&&<nav className="app-dock" aria-label={w.menu}>
+   {(['dashboard','transactions','family'] as const).map((n,i)=><button key={n} aria-current={page===n?'page':undefined} onClick={()=>n==='transactions'?pick(null):go(n)}><span aria-hidden="true">{['⌂','⇄','♧'][i]}</span>{w[n]}</button>)}
+  </nav>}</View>;
 }
 const s=StyleSheet.create({
  root:{flex:1,backgroundColor:bg},scroll:{minHeight:'100%'},header:{backgroundColor:dark},shell:{width:'100%',maxWidth:1140,alignSelf:'center',paddingHorizontal:26},headRow:{minHeight:94,flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',paddingVertical:12},identity:{flexDirection:'row',gap:13,alignItems:'center'},logo:{width:46,height:46,borderRadius:14,backgroundColor:'#beebc9',alignItems:'center',justifyContent:'center'},logoText:{fontSize:27,fontWeight:'800',color:jade},brand:{color:'#fff',fontSize:27,fontWeight:'800'},subbrand:{color:'#b7dbca',fontSize:14},nav:{flexDirection:'row',gap:8,flexWrap:'wrap',paddingBottom:13},content:{paddingTop:28,paddingBottom:52,gap:18},top:{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:14,paddingVertical:8},hero:{fontSize:40,lineHeight:48,fontWeight:'800',color:ink},kicker:{fontSize:15,fontWeight:'700',color:jade},muted:{fontSize:15,lineHeight:22,color:muted},label:{fontSize:15,fontWeight:'700',color:ink},sectionTitle:{fontSize:24,lineHeight:31,fontWeight:'800',color:ink},panel:{backgroundColor:'#fff',borderColor:line,borderWidth:1,borderRadius:17,padding:18,gap:14},auth:{width:'100%',maxWidth:475,alignSelf:'center',marginTop:22},stats:{flexDirection:'row',flexWrap:'wrap',gap:12},stat:{borderTopColor:'#18706a',borderTopWidth:4,flexGrow:1,flexBasis:220,backgroundColor:'#fff',borderColor:line,borderWidth:1,borderRadius:16,padding:17,gap:6},amount:{fontSize:28,fontWeight:'800',color:jade},row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8},btn:{minHeight:46,justifyContent:'center',paddingHorizontal:14,paddingVertical:8,borderWidth:1,borderColor:line,borderRadius:10,backgroundColor:'#fff'},btnText:{fontSize:15,fontWeight:'700',color:jade,textAlign:'center'},primary:{backgroundColor:jade,borderColor:jade},ghost:{backgroundColor:'transparent',borderColor:'#52786a'},selected:{backgroundColor:'#dff4e6',borderColor:'#71a789'},warm:{backgroundColor:'#fff0e9',borderColor:'#eecdc0'},record:{paddingTop:13,paddingBottom:5,borderTopWidth:1,borderTopColor:line,gap:8},recordHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'},memberStats:{flexDirection:'row',flexWrap:'wrap',gap:13},entryTitle:{fontSize:18,fontWeight:'800',color:ink},money:{fontSize:19,fontWeight:'800',color:jade},link:{fontSize:19,fontWeight:'800',color:jade,textDecorationLine:'underline'},chip:{backgroundColor:'#e5f4ea',paddingVertical:5,paddingHorizontal:9,borderRadius:7},field:{gap:5},input:{borderColor:'#9db3a6',borderWidth:1,borderRadius:9,minHeight:46,paddingVertical:9,paddingHorizontal:12,fontSize:17,color:ink,backgroundColor:'#fff'},branch:{marginTop:9,marginLeft:2,paddingLeft:7,borderLeftWidth:2,borderColor:'#b4d8c5',alignSelf:'stretch'},node:{padding:10,backgroundColor:'#edf7ef',borderRadius:8,alignSelf:'flex-start',minHeight:45},error:{padding:12,borderRadius:8,backgroundColor:'#fbe7e0'},errorText:{fontSize:16,color:'#772819'},ok:{padding:12,borderRadius:8,backgroundColor:'#dff4e6'},
