@@ -7,7 +7,7 @@ services:
     autoDeployTrigger: "off"
     buildCommand: npm ci --include=dev && npm run build:web
     startCommand: VAHIVAT_ORIGIN="$RENDER_EXTERNAL_URL" node server/index.ts
-    healthCheckPath: /
+    healthCheckPath: /health
     disk:
       name: family-ledger
       mountPath: /var/data

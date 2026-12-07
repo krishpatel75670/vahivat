@@ -69,13 +69,21 @@ async function body(req:IncomingMessage):Promise<Row>{
 function json(res:ServerResponse,status:number,data:any){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(data));}
 function entryById(id:number,m:Row){const e=row('SELECT e.* FROM entries e JOIN members n ON n.id=e.memberId WHERE e.id=? AND n.familyId=? AND e.deletedAt IS NULL',id,m.familyId);if(!e)throw new Problem(404,'notFound');return e;}
 
+function profileFields(b:Row){
+ const phone=b.phone===undefined?'':str(b,'phone',0,20);
+ const gender=b.gender===undefined?'preferNot':str(b,'gender',1,24);
+ if(!genders.some(x=>x===gender))bad();
+ if(phone&&(!/^\+?[0-9 ()-]+$/.test(phone)||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))))bad('phoneRequired');
+ return {phone,gender};
+}
 function snapshot(m:Row){
  const members=all(`SELECT m.id,m.name,m.username,m.relation,m.relativeId,m.gender,m.role,m.removedAt,
  COALESCE(SUM(CASE WHEN e.kind='income' THEN e.amount ELSE 0 END),0) income,COALESCE(SUM(CASE WHEN e.kind='expense' THEN e.amount ELSE 0 END),0) expense
  FROM members m LEFT JOIN entries e ON e.memberId=m.id AND e.deletedAt IS NULL WHERE m.familyId=? GROUP BY m.id ORDER BY m.id`,m.familyId);
+ const me={...members.find(x=>x.id===m.id),phone:m.phone};
  const family=row('SELECT name FROM families WHERE id=?',m.familyId)!.name;
- if(m.passwordRequired)return {me:members.find(x=>x.id===m.id),family,members:[],entries:[],requests:[],passwordRequired:true};
- return {me:members.find(x=>x.id===m.id),family,members,entries:all('SELECT e.id,e.memberId,e.kind,e.title,e.category,e.amount,e.place,e.date FROM entries e JOIN members n ON n.id=e.memberId WHERE n.familyId=? AND deletedAt IS NULL ORDER BY date DESC,e.id DESC',m.familyId),
+ if(m.passwordRequired)return {me,family,members:[],entries:[],requests:[],passwordRequired:true};
+ return {me,family,members,entries:all('SELECT e.id,e.memberId,e.kind,e.title,e.category,e.amount,e.place,e.date FROM entries e JOIN members n ON n.id=e.memberId WHERE n.familyId=? AND deletedAt IS NULL ORDER BY date DESC,e.id DESC',m.familyId),
  requests:all('SELECT r.id,r.entryId,r.reason,r.status,e.title,a.name requester FROM requests r JOIN entries e ON e.id=r.entryId JOIN members a ON a.id=r.requestedBy WHERE a.familyId=? AND (r.status=\'pending\' OR ? OR r.requestedBy=?) ORDER BY r.id DESC',m.familyId,m.role==='main'?1:0,m.id),passwordRequired:false};
 }
 const site=resolve(process.env.VAHIVAT_WEB_DIR || 'dist');
@@ -86,6 +94,10 @@ const server=createServer(async(req,res)=>{
  if(prod)res.setHeader('Strict-Transport-Security','max-age=31536000');
  try{
  const path=new URL(req.url||'/',origin).pathname, method=req.method;
+ if(path==='/health'&&(method==='GET'||method==='HEAD')){
+  res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'}).end(method==='HEAD'?undefined:'ok');
+  return;
+ }
  if(!path.startsWith('/api/')){
   if(method!=='GET'&&method!=='HEAD')throw new Problem(405,'invalid');
   const f=resolve(site,'.'+decodeURIComponent(path==='/'?'/index.html':path));
@@ -98,12 +110,13 @@ const server=createServer(async(req,res)=>{
   checkLimit('register:'+req.socket.remoteAddress,8);
   const b=await body(req);
   const name=str(b,'name',1,80),family=str(b,'family',1,80),base=slug(name);
+  const {phone,gender}=profileFields(b);
   const password=b.password;
-  if(typeof password!=='string'||password.trim().length<12||password.length>128||password.toLowerCase().includes(base))bad('passwordRule');
+  if(typeof password!=='string'||password.trim().length<10||password.length>128||password.toLowerCase().includes(base))bad('passwordRule');
   const stored=await passHash(password);
   const owner=atomic(()=>{
    const familyId=Number(run('INSERT INTO families(name) VALUES(?)',family).lastInsertRowid);
-   const id=Number(run("INSERT INTO members(familyId,name,username,password,role,relation,gender,passwordRequired) VALUES(?,?,?,?,'main','main','preferNot',0)",familyId,name,username(base),stored).lastInsertRowid);
+   const id=Number(run("INSERT INTO members(familyId,name,username,password,role,relation,gender,phone,passwordRequired) VALUES(?,?,?,?,'main','main',?,?,0)",familyId,name,username(base),stored,gender,phone).lastInsertRowid);
    newSession(res,id);
    return row('SELECT * FROM members WHERE id=?',id)!;
   });
@@ -130,7 +143,7 @@ const server=createServer(async(req,res)=>{
  if(method==='GET'&&path==='/api/state')return json(res,200,snapshot(m));
  if(method==='POST'&&path==='/api/password'){
   const b=await body(req);const p=b.password;
-  if(typeof p!=='string'||p.trim().length<12||p.length>128||p.toLowerCase().includes(m.username.toLowerCase()))bad('passwordRule');
+  if(typeof p!=='string'||p.trim().length<10||p.length>128||p.toLowerCase().includes(m.username.toLowerCase()))bad('passwordRule');
   const old=b.oldPassword;checkLimit('pw:'+m.id,8);
   if(typeof old!=='string'||old.length>128||!await verify(old,m.password))throw new Problem(400,'badLogin');
   if(p===old)bad('differentPassword');
@@ -152,14 +165,15 @@ const server=createServer(async(req,res)=>{
   return json(res,200,snapshot(m));
  }
  if(method==='POST'&&path==='/api/members'){
-  requireMain(m);const b=await body(req);const name=str(b,'name',1,80),relation=str(b,'relation',1,24),gender=str(b,'gender',1,24),phone=b.phone===undefined?'':str(b,'phone',0,20);
-  if(!relations.some(x=>x===relation)||!genders.some(x=>x===gender))bad();
+  requireMain(m);const b=await body(req);const name=str(b,'name',1,80),relation=str(b,'relation',1,24);
+  const {phone,gender}=profileFields({...b,gender:str(b,'gender',1,24)});
+  if(!relations.some(x=>x===relation))bad();
   if(!phone&&!children.includes(relation))bad('phoneRequired');
-  if(phone&&(!/^\+?[0-9 ()-]+$/.test(phone)||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))))bad('phoneRequired');
+
   const relativeId=b.relativeId==null?m.id:b.relativeId;
   if(!Number.isSafeInteger(relativeId))bad();
   const p=b.password;const base=slug(m.name)+'.'+slug(name);
-  if(typeof p!=='string'||p.trim().length<12||p.length>128||p.toLowerCase().includes(base))bad('passwordRule');
+  if(typeof p!=='string'||p.trim().length<10||p.length>128||p.toLowerCase().includes(base))bad('passwordRule');
   const h=await passHash(p);
   const u=atomic(()=>{if(!row('SELECT id FROM members WHERE id=? AND familyId=? AND removedAt IS NULL',relativeId,m.familyId))bad();const u=username(base);run("INSERT INTO members(familyId,relativeId,name,username,password,role,relation,gender,phone) VALUES(?,?,?,?,?,'member',?,?,?)",m.familyId,relativeId,name,u,h,relation,gender,phone);return u;});
   return json(res,201,{...snapshot(m),newUsername:u});
@@ -196,3 +210,14 @@ const server=createServer(async(req,res)=>{
  }catch(e){if(e instanceof Problem)return json(res,e.status,{error:e.code});console.error(e instanceof Error?e.message:'Unexpected error');json(res,500,{error:'serverError'});}
 });
 server.requestTimeout=20000;server.headersTimeout=10000;server.listen(port,process.env.HOST||'127.0.0.1',()=>console.log('Vahivat listening on '+origin));
+if(process.env.RENDER==='true'&&process.env.RENDER_EXTERNAL_URL){
+ const healthUrl=new URL('/health',process.env.RENDER_EXTERNAL_URL);
+ const timer=setInterval(async()=>{
+  try{
+   const result=await fetch(healthUrl,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(10000)});
+   if(!result.ok)console.warn('Health check returned HTTP',result.status);
+  }catch{console.warn('Public health check did not complete');}
+ },4*60*1000);
+ timer.unref();
+ server.once('close',()=>clearInterval(timer));
+}

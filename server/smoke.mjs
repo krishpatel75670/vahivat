@@ -17,11 +17,16 @@ async function call(who,path,method='GET',body,expected=200,from=origin){
 const bill={title:'Cooking gas',amount:126050,category:'bills',place:'Local supplier',date:'2026-12-07',kind:'expense'};
 try{
  await new Promise((ok,fail)=>{const timer=setTimeout(()=>fail(Error('Server did not start')),10000);server.stdout.once('data',()=>{clearTimeout(timer);ok();});server.once('exit',()=>{clearTimeout(timer);fail(Error('Server exited'));});});
+ const health=await fetch(origin+'/health');assert.equal(health.status,200);assert.equal(await health.text(),'ok');
+ const head=await fetch(origin+'/health',{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
  const index=await fetch(origin);assert.equal(index.status,200);assert.match(await index.text(),/<title>Vahivat/);
- const signup={name:'Family Owner',family:'Patel family',password:'Cedar-field-8391'};
- await call('new','register','POST',{...signup,password:'short'},400);
+ const signup={name:'Family Owner',family:'Patel family',password:'Oak-leaf10',phone:'9876543210',gender:'female'};
+ await call('new','register','POST',{...signup,password:'123456789'},400);
  const registered=await call('new','register','POST',signup,201);
  assert.equal(registered.passwordRequired,false);
+ assert.equal(registered.me.phone,signup.phone);
+ assert.equal(registered.me.gender,signup.gender);
+ assert.ok(registered.members.every(m=>!('phone' in m)));
  assert.equal(registered.me.role,'main');
  assert.equal(registered.members.length,1);
  const second=await call('another','register','POST',signup,201);
@@ -33,12 +38,12 @@ try{
  await call('owner','entries','POST',bill,403);
  await call('owner','password','POST',{oldPassword:a.password,password:a.password},400);
  await call('owner','password','POST',{oldPassword:a.password,password:'Mango-river-3817'});
- await call('owner','members','POST',{name:'Meena',phone:'',relation:'wife',gender:'female',password:'Orchid-light-5719'},400);
- const created=await call('owner','members','POST',{name:'Asha',relation:'daughter',gender:'female',password:'Orchid-light-5719'},201);
+ await call('owner','members','POST',{name:'Meena',phone:'',relation:'wife',gender:'female',password:'Orchid5719'},400);
+ const created=await call('owner','members','POST',{name:'Asha',relation:'daughter',gender:'female',password:'Orchid5719'},201);
  assert.equal(created.newUsername,'mira-patel.asha');
  assert.equal(created.members[1].relativeId,created.me.id);
- await call('child','login','POST',{username:created.newUsername,password:'Orchid-light-5719'});
- await call('child','password','POST',{oldPassword:'Orchid-light-5719',password:'Forest-cloud-7129'});
+ await call('child','login','POST',{username:created.newUsername,password:'Orchid5719'});
+ await call('child','password','POST',{oldPassword:'Orchid5719',password:'Forest7129'});
  await call('child','members','POST',{name:'no'},403);
  await call('child','entries','POST',{...bill,date:'2026-02-31'},400);
  await call('child','entries','POST',bill,403,'https://not-vahivat.invalid');
@@ -80,7 +85,7 @@ try{
  const afterRemoval=await call('owner','members/'+childId,'DELETE');
  assert.ok(afterRemoval.members.find(m=>m.id===childId).removedAt);
  assert.equal(afterRemoval.members.find(m=>m.id===childId).expense,bill.amount);
- await call('child','login','POST',{username:created.newUsername,password:'Forest-cloud-7129'},401);
+ await call('child','login','POST',{username:created.newUsername,password:'Forest7129'},401);
  await call('child','state','GET',undefined,401);
  console.log('PASS: web entry point, first login, member roles, family isolation, origin protection, edit, deletion approval, totals and logout.');
 } finally {if(server.exitCode===null&&server.signalCode===null){const stopped=new Promise(ok=>server.once('exit',ok));server.kill();await stopped;}rmSync(dir,{recursive:true,force:true,maxRetries:5});}

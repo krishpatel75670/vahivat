@@ -8,7 +8,7 @@ import {previewApi} from './preview';
 const demo=process.env.EXPO_PUBLIC_VAHIVAT_PREVIEW==='1';
 import type {Word} from './words';
 type Lang='en'|'gu';
-type Page='removeMember'|'dashboard'|'transactions'|'family'|'requests'|'password'|'entry'|'addMember'|'request';
+type Page='removeMember'|'dashboard'|'transactions'|'family'|'requests'|'profile'|'entry'|'addMember'|'request';
 type Tone='primary'|'outline'|'warm'|'ghost';
 const ink='#142d27', jade='#124a39', muted='#50665d', line='#d9e4dd', bg='#f7f6ef', dark='#10382f';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -34,6 +34,7 @@ export default function App(){
  const [data,setData]=useState<Snapshot|null>(null),[page,setPage]=useState<Page>('dashboard');
  const [err,setErr]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [register,setRegister]=useState(false),[ownerName,setOwnerName]=useState(''),[familyName,setFamilyName]=useState('');
+ const [ownerPhone,setOwnerPhone]=useState(''),[ownerGender,setOwnerGender]=useState('preferNot');
  const [user,setUser]=useState(''),[secret,setSecret]=useState(''),[next,setNext]=useState('');
  const [member,setMember]=useState<number|null>(null),[edit,setEdit]=useState<Entry|null>(null),[target,setTarget]=useState<Entry|null>(null),[reason,setReason]=useState('');
  const [removing,setRemoving]=useState<Member|null>(null),[menuOpen,setMenuOpen]=useState(false);
@@ -102,7 +103,7 @@ export default function App(){
     const active=n===page||(n==='family'&&['removeMember','addMember'].includes(page))||(n==='transactions'&&['entry','request'].includes(page));
     return <button key={n} aria-current={active?'page':undefined} onClick={()=>n==='transactions'?pick(null):go(n)}>{w[n]}</button>;
    })}
-   {menuOpen&&!demo&&<>{!forced&&<button onClick={()=>go('password')}>{w.password}</button>}<button disabled={busy} onClick={()=>task(async()=>{await api('logout','POST',{});setData(null);setSecret('');setNext('');go('dashboard');})}>{w.signOut}</button></>}
+   {menuOpen&&!demo&&<>{!forced&&<button onClick={()=>go('profile')}>{w.profile}</button>}<button disabled={busy} onClick={()=>task(async()=>{await api('logout','POST',{});setData(null);setSecret('');setNext('');go('dashboard');})}>{w.signOut}</button></>}
   </div></nav>}</header>
   <View style={[s.shell,s.content,width<500&&{paddingHorizontal:14}]}>
    {demo&&<View style={s.ok}><Text style={s.label}>{lang==='gu'?'નમૂનો · અહીં સાચી વ્યક્તિગત કે નાણાકીય માહિતી ન લખો. ફરી ખોલવાથી ફેરફારો દૂર થશે.':'Sample preview · Use fictional information only. Changes reset when you reload.'}</Text></View>}
@@ -111,20 +112,24 @@ export default function App(){
    {!ready?<Text style={s.muted}>{w.loading}</Text>:!data?<section className="welcome"><aside className="welcome-art"><img src="/vahivat.png" alt=""/><h1>{lang==='gu'?'વહીવટ':'Vahivat'}</h1><p>{register?w.registerIntro:w.signInIntro}</p></aside><div className="welcome-form"><Title>{register?w.createAccount:w.signIn}</Title>
     {register?<><Field label={w.name} value={ownerName} set={setOwnerName} autoComplete="name" maxLength={80}/>
      <Field label={w.familyName} value={familyName} set={setFamilyName} maxLength={80}/>
+     <Field label={w.phone+' ('+w.optional+')'} value={ownerPhone} set={setOwnerPhone} keyboardType="phone-pad" maxLength={20}/>
+     <Text style={s.label}>{w.gender}</Text>{options(genders,ownerGender,setOwnerGender)}
      <Field label={w.passwordLabel} value={secret} set={setSecret} secureTextEntry autoComplete="new-password" hint={w.passwordRule} maxLength={128}/>
      <Btn label={w.createAccount} tone="primary" disabled={busy} onPress={()=>task(async()=>{
-      const account=await api('register','POST',{name:ownerName,family:familyName,password:secret});
-      setData(account);setUser(account.me.username);setSecret('');setOwnerName('');setFamilyName('');setRegister(false);go('dashboard');setNotice('loginName:'+account.me.username);
+      const account=await api('register','POST',{name:ownerName,family:familyName,password:secret,phone:ownerPhone,gender:ownerGender});
+      setData(account);setUser(account.me.username);setSecret('');setOwnerName('');setFamilyName('');setOwnerPhone('');setOwnerGender('preferNot');setRegister(false);go('dashboard');setNotice('loginName:'+account.me.username);
      })}/>
     </>:<>
     <Field label={w.username} value={user} set={setUser} autoCapitalize="none" autoComplete="username" maxLength={120}/>
     <Field label={w.passwordLabel} value={secret} set={setSecret} secureTextEntry autoComplete="current-password" maxLength={128}/>
     <Btn label={w.signIn} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('login','POST',{username:user,password:secret}));setSecret('');go('dashboard');})}/>
     </>}<Btn label={register?w.backToLogin:w.createAccount} disabled={busy} onPress={()=>{setSecret('');setErr('');setNotice('');setRegister(!register);}}/>
-   </div></section>:forced||page==='password'?<View style={s.auth}><Panel><Title>{w.password}</Title>{forced&&<Text style={s.muted}>{w.changeFirst}</Text>}
+   </div></section>:forced||page==='profile'?<View style={s.auth}><Panel><Title>{w.profile}</Title>
+    {[[w.name,data.me.name],[w.username,data.me.username],[w.familyName,data.family],[w.relation,t(data.me.relation)],[w.gender,t(data.me.gender)],[w.phone,data.me.phone||'—']].map(([label,value])=><View key={label} style={s.recordHead}><Text style={s.muted}>{label}</Text><Text style={s.label}>{value}</Text></View>)}
+    </Panel><Panel><Title>{w.password}</Title>{forced&&<Text style={s.muted}>{w.changeFirst}</Text>}
     <Field label={w.oldPassword} value={secret} set={setSecret} secureTextEntry autoComplete="current-password" maxLength={128}/>
     <Field label={w.newPassword} value={next} set={setNext} secureTextEntry autoComplete="new-password" maxLength={128} hint={w.passwordRule}/>
-    <Btn label={w.save} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('password','POST',{oldPassword:secret,password:next}));setSecret('');setNext('');go('dashboard');setNotice('saved');})}/>
+    <Btn label={w.save} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('password','POST',{oldPassword:secret,password:next}));setSecret('');setNext('');go('profile');setNotice('saved');})}/>
    </Panel></View>:<>
    {(page==='dashboard'||page==='transactions')&&<section className="ledger-intro">
     <div><span className="family-label">{data.family}</span><h1>{page==='dashboard'?w.dashboard:w.ledger}</h1></div>

@@ -6,4 +6,4 @@ export type Kind=keyof typeof categories;
 export interface Member { removedAt?:number|null; id:number; name:string; username:string; relation:string; relativeId:number|null; gender:string; role:string; income:number; expense:number; }
 export interface Entry { id:number; memberId:number; kind:Kind; title:string; category:string; amount:number; place:string; date:string; }
 export interface Removal { id:number; entryId:number; reason:string; title:string; requester:string; status:'pending'|'approved'|'rejected'; }
-export interface Snapshot { me:Member; family:string; members:Member[]; entries:Entry[]; requests:Removal[]; passwordRequired:boolean; }
+export interface Snapshot { me:Member & {phone?:string}; family:string; members:Member[]; entries:Entry[]; requests:Removal[]; passwordRequired:boolean; }
