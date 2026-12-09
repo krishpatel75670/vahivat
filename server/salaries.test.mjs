@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {initSalaries,postSalaries} from './salaries.ts';
+const db=new DatabaseSync(':memory:');
+db.exec("CREATE TABLE members(id INTEGER PRIMARY KEY); INSERT INTO members VALUES(1); CREATE TABLE entries(memberId,kind,category,title,place,amount,date)");
+initSalaries(db);
+db.exec("INSERT INTO salaries(memberId,title,place,amount,payday,nextDate) VALUES(1,'Salary','Office',500000,31,'2024-01-31')");
+const dates=()=>db.prepare('SELECT date FROM entries ORDER BY date').all().map(e=>e.date);
+postSalaries(db,'2024-01-30');
+assert.deepEqual(dates(),[]);
+postSalaries(db,'2024-04-30');
+postSalaries(db,'2024-04-30');
+assert.deepEqual(dates(),['2024-01-31','2024-02-29','2024-03-31','2024-04-30']);
+assert.equal(db.prepare('SELECT nextDate FROM salaries').get().nextDate,'2024-05-31');
+console.log('PASS: future start, catch-up, leap year, short months and duplicate prevention');

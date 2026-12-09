@@ -14,11 +14,19 @@ type Tone='primary'|'outline'|'warm'|'ghost';
 const ink='#142d27', jade='#124a39', muted='#50665d', line='#d9e4dd', bg='#f7f6ef', dark='#10382f';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const money=(n:number,lang:Lang)=>new Intl.NumberFormat(lang==='gu'?'gu-IN':'en-IN',{style:'currency',currency:'INR'}).format(n/100);
-const initial=(e?:Entry,kind:Kind='expense')=>({kind:e?.kind||kind,title:e?.title||'',category:e?.category||'', amount:e?(e.amount/100).toFixed(2):'',place:e?.place||'',date:e?.date||today()});
+const initial=(e?:Entry,kind:Kind='expense')=>({monthly:false,kind:e?.kind||kind,title:e?.title||'',category:e?.category||'', amount:e?(e.amount/100).toFixed(2):'',place:e?.place||'',date:e?.date||today()});
 async function api(path:string,method='GET',data?:unknown){
  if(demo)return await previewApi(path,method,data);
  const r=await fetch('/api/'+path,{method,credentials:'same-origin',headers:data===undefined?undefined:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
  const result=await r.json();if(!r.ok)throw Error(result.error);return result;
+}
+function offerPasswordSave(username:string,password:string){
+ const browser=window as Window & {PasswordCredential?:new (data:{id:string,password:string})=>Credential};
+ if(!browser.PasswordCredential||!navigator.credentials?.store)return;
+ try{
+  const credential=new browser.PasswordCredential({id:username,password});
+  void navigator.credentials.store(credential).catch(()=>{});
+ }catch{/* Password-manager availability varies by browser. */}
 }
 function Btn({label,onPress,tone='outline',selected=false,disabled=false}:{label:string,onPress:()=>void,tone?:Tone,selected?:boolean,disabled?:boolean}){
  return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[s.btn,tone==='primary'&&s.primary,tone==='warm'&&s.warm,tone==='ghost'&&s.ghost,selected&&s.selected,pressed&&{opacity:.72},disabled&&{opacity:.55}]}><Text style={[s.btnText,tone==='primary'&&{color:'#fff'},tone==='ghost'&&{color:'#e6f7ee'},tone==='warm'&&{color:'#712a1d'},selected&&{color:jade}]}>{label}</Text></Pressable>;
@@ -98,13 +106,14 @@ export default function App(){
  const listedMembers=data?.members.filter(m=>!m.removedAt||m.income||m.expense)??[];
  const visibleEntries=data?.entries.filter(e=>member===null||e.memberId===member)??[];
  const netLabel=(value:number)=>value===0?w.even:value>0?w.surplus:w.deficit;
+ const monthlySalary=!edit&&draft.monthly&&draft.kind==='income'&&draft.category==='salary';
  const submitEntry=()=>task(async()=>{
   const raw=draft.amount.trim().replace(/[૦-૯]/g, digit=>String(digit.charCodeAt(0)-'૦'.charCodeAt(0)));
   if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(raw))throw Error('invalidAmount');
   const [rupees,paise='']=raw.split('.');
   const amount=Number(rupees)*100+Number(paise.padEnd(2,'0'));
   if(amount<=0)throw Error('invalidAmount');
-  const r=await api(edit?'entries/'+edit.id:'entries',edit?'PATCH':'POST',{...draft,amount});
+  const r=await api(edit?'entries/'+edit.id:monthlySalary?'salaries':'entries',edit?'PATCH':'POST',{...draft,amount});
   setData(r);pick(edit?.memberId||data!.me.id);setNotice('saved');
  });
  function branch(m:Member,seen=new Set<number>()):React.ReactNode{
@@ -141,19 +150,28 @@ export default function App(){
      <Field label={w.passwordLabel} value={secret} set={setSecret} secureTextEntry autoComplete="new-password" hint={w.passwordRule} maxLength={128}/>{rememberChoice}
      <Btn label={w.createAccount} tone="primary" disabled={busy} onPress={()=>task(async()=>{
       const account=await api('register','POST',{name:ownerName,family:familyName,password:secret,phone:ownerPhone,gender:ownerGender,rememberDevice});
-      setData(account);setUser(account.me.username);setSecret('');setOwnerName('');setFamilyName('');setOwnerPhone('');setOwnerGender('preferNot');setRegister(false);go('dashboard');setNotice('loginName:'+account.me.username);
+      offerPasswordSave(account.me.username,secret);setData(account);setUser(account.me.username);setSecret('');setOwnerName('');setFamilyName('');setOwnerPhone('');setOwnerGender('preferNot');setRegister(false);go('dashboard');setNotice('loginName:'+account.me.username);
      })}/>
-    </>:<>
-    <Field label={w.username} value={user} set={setUser} autoCapitalize="none" autoComplete="username" maxLength={120}/>
-    <Field label={w.passwordLabel} value={secret} set={setSecret} secureTextEntry autoComplete="current-password" maxLength={128}/>
-    {rememberChoice}<Btn label={w.signIn} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('login','POST',{username:user,password:secret,rememberDevice}));setSecret('');go('dashboard');})}/>
-    </>}<Btn label={register?w.backToLogin:w.createAccount} disabled={busy} onPress={()=>{setSecret('');setErr('');setNotice('');setRegister(!register);}}/>
+    </>:<form className="login-fields" autoComplete="on" method="post" onSubmit={e=>{
+     e.preventDefault();
+     const fields=new FormData(e.currentTarget);
+     const username=String(fields.get('username')??''),password=String(fields.get('password')??'');
+     void task(async()=>{
+      const account=await api('login','POST',{username,password,rememberDevice});
+      offerPasswordSave(account.me.username,password);
+      setData(account);setSecret('');go('dashboard');
+     });
+    }}>
+     <label>{w.username}<input name="username" autoComplete="username" autoCapitalize="none" value={user} onChange={e=>setUser(e.target.value)} required maxLength={120}/></label>
+     <label>{w.passwordLabel}<input type="password" name="password" autoComplete="current-password" value={secret} onChange={e=>setSecret(e.target.value)} required maxLength={128}/></label>
+     {rememberChoice}<button type="submit" disabled={busy}>{w.signIn}</button>
+    </form>}<Btn label={register?w.backToLogin:w.createAccount} disabled={busy} onPress={()=>{setSecret('');setErr('');setNotice('');setRegister(!register);}}/>
    </div></section>:forced||page==='profile'?<View style={s.auth}><Panel><Title>{w.profile}</Title>
     {[[w.name,data.me.name],[w.username,data.me.username],[w.familyName,data.family],[w.relation,t(data.me.relation)],[w.gender,t(data.me.gender)],[w.phone,data.me.phone||'—']].map(([label,value])=><View key={label} style={s.recordHead}><Text style={s.muted}>{label}</Text><Text style={s.label}>{value}</Text></View>)}
     </Panel><Panel>{!forced&&!passwordOpen?<Btn label={w.password} onPress={()=>setPasswordOpen(true)}/>:<><Title>{w.password}</Title>{forced&&<Text style={s.muted}>{w.changeFirst}</Text>}
     <Field label={w.oldPassword} value={secret} set={setSecret} secureTextEntry autoComplete="current-password" maxLength={128}/>
     <Field label={w.newPassword} value={next} set={setNext} secureTextEntry autoComplete="new-password" maxLength={128} hint={w.passwordRule}/>
-    <Btn label={w.save} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('password','POST',{oldPassword:secret,password:next}));setSecret('');setNext('');go('profile');setNotice('saved');})}/>
+    <Btn label={w.save} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('password','POST',{oldPassword:secret,password:next}));offerPasswordSave(data.me.username,next);setSecret('');setNext('');go('profile');setNotice('saved');})}/>
     {!forced&&<Btn label={w.cancel} disabled={busy} onPress={()=>go('profile')}/>}</>}
    </Panel></View>:<>
    {(page==='dashboard'||page==='transactions')&&<section className="ledger-intro">
@@ -176,6 +194,8 @@ export default function App(){
    {page==='transactions'&&<section className="book">
     <div className="ledger-filter"><label htmlFor="ledger-member">{w.member}</label><select id="ledger-member" value={member??''} onChange={e=>pick(e.target.value?Number(e.target.value):null)}>
      <option value="">{w.allMembers}</option>{listedMembers.map(m=><option key={m.id} value={m.id}>{m.name}{m.removedAt?' · '+w.formerMember:''}</option>)}</select></div>
+    {(data.salaries??[]).filter(s=>member===null||s.memberId===member).map(s=><article className="transaction" key={'salary-'+s.id}><div className="transaction-info"><small>{w.monthlySalary} · {getName(s.memberId)}</small><h3>{s.title}</h3><p>{w.payday}: {s.payday} · {w.nextPayment}: {s.nextDate}</p></div><strong className="entry-amount income">{money(s.amount,lang)}</strong>
+     {(main||s.memberId===data.me.id)&&<div className="entry-tools"><button disabled={busy} onClick={()=>task(async()=>{setData(await api('salaries/'+s.id,'DELETE'));setNotice('saved');})}>{w.stopSalary}</button></div>}</article>)}
     {visibleEntries.length===0&&<p>{w.noEntries}</p>}
     {visibleEntries.map(e=><article className="transaction" key={e.id}><div className="transaction-info"><small>{getName(e.memberId)} · {e.date}</small><h3>{e.title}</h3><p>{t(e.category)}{e.place?' · '+e.place:''}</p></div>
      <strong className={'entry-amount '+e.kind}>{e.kind==='income'?'+':'−'}{money(e.amount,lang)}</strong>
@@ -205,8 +225,10 @@ export default function App(){
     <Field label={w.amount} value={draft.amount} set={amount=>setDraft({...draft,amount})} keyboardType="decimal-pad" maxLength={12}/>
     <Field label={w.title} value={draft.title} set={title=>setDraft({...draft,title})} maxLength={120}/>
     <Text style={s.label}>{w.category}</Text>{options(categories[draft.kind],draft.category,category=>setDraft({...draft,category}))}
+    {!edit&&data.salaries&&draft.kind==='income'&&draft.category==='salary'&&<label className="remember-device"><input type="checkbox" checked={draft.monthly} onChange={e=>setDraft({...draft,monthly:e.target.checked})}/>{w.monthlySalary}</label>}
+    {monthlySalary&&<Text style={s.muted}>{w.salaryHint}</Text>}
     <Field label={draft.kind==='expense'?w.placeExpense:w.placeIncome} value={draft.place} set={place=>setDraft({...draft,place})} maxLength={120}/>
-    <label style={{fontSize:16,fontWeight:700,color:ink}}>{w.date.split(' (')[0]}<input type="date" value={draft.date} onChange={event=>setDraft({...draft,date:event.target.value})} style={{display:'block',marginTop:5,minHeight:46,padding:'0 10px',fontSize:17,color:ink,border:'1px solid #9db3a6',borderRadius:9}}/></label>
+    <label style={{fontSize:16,fontWeight:700,color:ink}}>{monthlySalary?w.firstPayday:w.date.split(' (')[0]}<input type="date" min={monthlySalary?today().slice(0,7)+'-01':undefined} value={draft.date} onChange={event=>setDraft({...draft,date:event.target.value})} style={{display:'block',marginTop:5,minHeight:46,padding:'0 10px',fontSize:17,color:ink,border:'1px solid #9db3a6',borderRadius:9}}/></label>
     <View style={s.row}><Btn label={w.save} tone="primary" disabled={busy} onPress={submitEntry}/><Btn label={w.cancel} onPress={()=>go('transactions')}/></View>
    </Panel>}
    {page==='request'&&target&&<Panel><Title>{w.requestDelete}</Title><Text style={s.entryTitle}>{target.title}</Text><Text style={s.muted}>{w.deleteExplain}</Text><Field label={w.reason} value={reason} set={setReason} maxLength={240} multiline/>

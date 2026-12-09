@@ -80,6 +80,17 @@ try{
  assert.equal(states.members[0].income,500000);
  assert.equal(states.requests[0].status,'approved');
  await call('owner','requests/'+requestId,'POST',{decision:'rejected'},409);
+ const payday=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const salary={...income,title:'Monthly wage',category:'salary',date:payday};
+ const scheduled=await call('child','salaries','POST',salary);
+ const plan=scheduled.salaries[0];
+ assert.ok(plan.nextDate>payday);
+ assert.equal(scheduled.entries.filter(e=>e.title===salary.title).length,1);
+ await call('child','salaries','POST',salary,409);
+ await call('other','salaries/'+plan.id,'DELETE',undefined,404);
+ const stopped=await call('owner','salaries/'+plan.id,'DELETE');
+ assert.equal(stopped.salaries.length,0);
+ assert.equal(stopped.entries.filter(e=>e.title===salary.title).length,1);
  const childId=created.members[1].id;
  await call('child','members/'+childId,'DELETE',undefined,403);
  await call('other','members/'+childId,'DELETE',undefined,404);

@@ -24,6 +24,7 @@ public final class LedgerActivity extends Activity {
         frame.setBackgroundColor(0xff104b49);
         frame.setFitsSystemWindows(true);
         web = new WebView(this);
+        web.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_YES);
         frame.addView(web);
         setContentView(frame);
         WebSettings prefs = web.getSettings();

@@ -66,3 +66,8 @@
 .app-dock button[aria-current] {background:#dfede4;color:#124a39}
 
 .remember-device {display:flex;align-items:center;gap:10px;min-height:44px;color:#24483e;cursor:pointer}.remember-device input {width:18px;height:18px;accent-color:#165448;flex:none}
+
+.login-fields {display:flex;flex-direction:column;gap:14px}
+.login-fields label:not(.remember-device) {font-size:15px;font-weight:700;color:#142d27}
+.login-fields input:not([type="checkbox"]) {box-sizing:border-box;display:block;width:100%;margin-top:5px;min-height:46px;border:1px solid #9db3a6;border-radius:9px;padding:9px 12px;font:inherit;font-weight:400;font-size:17px}
+.login-fields button {min-height:46px;border:0;border-radius:10px;background:#124a39;color:white;font:inherit;font-weight:700;cursor:pointer}

@@ -1,3 +1,4 @@
+import { initSalaries, postSalaries, indiaDate } from './salaries.ts';
 import { createServer } from 'node:http';
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS throttles(key TEXT PRIMARY KEY, start INTEGER NOT NUL
 if(!db.prepare('PRAGMA table_info(members)').all().some(column=>column.name==='removedAt')){
  db.exec('ALTER TABLE members ADD COLUMN removedAt INTEGER');
 }
+initSalaries(db);
 async function derive(p:string,salt:Buffer){return await new Promise<Buffer>((ok,fail)=>scrypt(p,salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024},(e,key)=>e?fail(e):ok(key)));}
 async function passHash(p:string){const salt=randomBytes(16);return salt.toString('hex')+':'+(await derive(p,salt)).toString('hex');}
 const dummy=await passHash(randomBytes(24).toString('hex'));
@@ -78,13 +80,14 @@ function profileFields(b:Row){
  return {phone,gender};
 }
 function snapshot(m:Row){
+ postSalaries(db);
  const members=all(`SELECT m.id,m.name,m.username,m.relation,m.relativeId,m.gender,m.role,m.removedAt,
  COALESCE(SUM(CASE WHEN e.kind='income' THEN e.amount ELSE 0 END),0) income,COALESCE(SUM(CASE WHEN e.kind='expense' THEN e.amount ELSE 0 END),0) expense
  FROM members m LEFT JOIN entries e ON e.memberId=m.id AND e.deletedAt IS NULL WHERE m.familyId=? GROUP BY m.id ORDER BY m.id`,m.familyId);
  const me={...members.find(x=>x.id===m.id),phone:m.phone};
  const family=row('SELECT name FROM families WHERE id=?',m.familyId)!.name;
  if(m.passwordRequired)return {me,family,members:[],entries:[],requests:[],passwordRequired:true};
- return {me,family,members,entries:all('SELECT e.id,e.memberId,e.kind,e.title,e.category,e.amount,e.place,e.date FROM entries e JOIN members n ON n.id=e.memberId WHERE n.familyId=? AND deletedAt IS NULL ORDER BY date DESC,e.id DESC',m.familyId),
+ return {me,family,members,salaries:all('SELECT s.id,s.memberId,s.title,s.amount,s.payday,s.nextDate FROM salaries s JOIN members n ON n.id=s.memberId WHERE n.familyId=? AND s.active=1 ORDER BY s.nextDate,s.id',m.familyId),entries:all('SELECT e.id,e.memberId,e.kind,e.title,e.category,e.amount,e.place,e.date FROM entries e JOIN members n ON n.id=e.memberId WHERE n.familyId=? AND deletedAt IS NULL ORDER BY date DESC,e.id DESC',m.familyId),
  requests:all('SELECT r.id,r.entryId,r.reason,r.status,e.title,a.name requester FROM requests r JOIN entries e ON e.id=r.entryId JOIN members a ON a.id=r.requestedBy WHERE a.familyId=? AND (r.status=\'pending\' OR ? OR r.requestedBy=?) ORDER BY r.id DESC',m.familyId,m.role==='main'?1:0,m.id),passwordRequired:false};
 }
 const site=resolve(process.env.VAHIVAT_WEB_DIR || 'dist');
@@ -161,6 +164,7 @@ const server=createServer(async(req,res)=>{
   atomic(()=>{
    const result=run("UPDATE members SET removedAt=?,password='',phone='' WHERE id=? AND familyId=? AND role='member' AND removedAt IS NULL",Date.now(),id,m.familyId);
    if(!result.changes)throw new Problem(404,'notFound');
+   run('UPDATE salaries SET active=0 WHERE memberId=?',id);
    run('DELETE FROM sessions WHERE memberId=?',id);
   });
   return json(res,200,snapshot(m));
@@ -179,8 +183,16 @@ const server=createServer(async(req,res)=>{
   const u=atomic(()=>{if(!row('SELECT id FROM members WHERE id=? AND familyId=? AND removedAt IS NULL',relativeId,m.familyId))bad();const u=username(base);run("INSERT INTO members(familyId,relativeId,name,username,password,role,relation,gender,phone) VALUES(?,?,?,?,?,'member',?,?,?)",m.familyId,relativeId,name,u,h,relation,gender,phone);return u;});
   return json(res,201,{...snapshot(m),newUsername:u});
  }
+ const stopSalary=path.match(/^\/api\/salaries\/(\d+)$/);
+ if(stopSalary&&method==='DELETE'){
+  postSalaries(db);
+  const changed=run('UPDATE salaries SET active=0 WHERE id=? AND active=1 AND memberId IN (SELECT id FROM members WHERE familyId=? AND (id=? OR ?))',Number(stopSalary[1]),m.familyId,m.id,m.role==='main'?1:0);
+  if(!changed.changes)throw new Problem(404,'notFound');
+  return json(res,200,snapshot(m));
+ }
+ const schedule=method==='POST'&&path==='/api/salaries';
  const match=path.match(/^\/api\/entries\/(\d+)(\/request)?$/);
- if((method==='POST'&&path==='/api/entries')||(method==='PATCH'&&match&&!match[2])){
+ if(schedule||(method==='POST'&&path==='/api/entries')||(method==='PATCH'&&match&&!match[2])){
   const old=match?entryById(Number(match[1]),m):null;
   const b=await body(req);const kind=b.kind as Kind;
   if(kind!=='expense'&&kind!=='income')bad();
@@ -188,7 +200,11 @@ const server=createServer(async(req,res)=>{
   if(!(categories[kind] as readonly string[]).includes(category)||!/^\d{4}-\d\d-\d\d$/.test(date))bad();
   const dt=new Date(date+'T00:00:00Z');if(!Number.isFinite(dt.getTime())||dt.toISOString().slice(0,10)!==date)bad();
   const amount=b.amount;if(!Number.isSafeInteger(amount)||amount<1||amount>maxMoney)bad('invalidAmount');
-  if(old){if(row("SELECT id FROM requests WHERE entryId=? AND status='pending'",old.id))throw new Problem(409,'pendingEdit');if(!run('UPDATE entries SET kind=?,category=?,title=?,place=?,date=?,amount=? WHERE id=? AND deletedAt IS NULL',kind,category,title,place,date,amount,old.id).changes)throw new Problem(404,'notFound');}
+  if(schedule){
+   if(kind!=='income'||category!=='salary'||date.slice(0,7)<indiaDate().slice(0,7)||date>'9998-12-31')bad('invalidPayday');
+   const saved=run('INSERT INTO salaries(memberId,title,place,amount,payday,nextDate) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING',m.id,title,place,amount,Number(date.slice(8)),date);
+   if(!saved.changes)throw new Problem(409,'salaryExists');
+  }else if(old){if(row("SELECT id FROM requests WHERE entryId=? AND status='pending'",old.id))throw new Problem(409,'pendingEdit');if(!run('UPDATE entries SET kind=?,category=?,title=?,place=?,date=?,amount=? WHERE id=? AND deletedAt IS NULL',kind,category,title,place,date,amount,old.id).changes)throw new Problem(404,'notFound');}
   else run('INSERT INTO entries(memberId,kind,category,title,place,date,amount) VALUES(?,?,?,?,?,?,?)',m.id,kind,category,title,place,date,amount);
   return json(res,200,snapshot(m));
  }
@@ -210,6 +226,12 @@ const server=createServer(async(req,res)=>{
  throw new Problem(404,'notFound');
  }catch(e){if(e instanceof Problem)return json(res,e.status,{error:e.code});console.error(e instanceof Error?e.message:'Unexpected error');json(res,500,{error:'serverError'});}
 });
+postSalaries(db);
+const salaryTimer=setInterval(()=>{
+ try{postSalaries(db);}catch{console.error('Monthly salary posting failed; will retry');}
+},60000);
+salaryTimer.unref();
+server.once('close',()=>clearInterval(salaryTimer));
 server.requestTimeout=20000;server.headersTimeout=10000;server.listen(port,process.env.HOST||'127.0.0.1',()=>console.log('Vahivat listening on '+origin));
 if(process.env.RENDER==='true'&&process.env.RENDER_EXTERNAL_URL){
  const healthUrl=new URL('/health',process.env.RENDER_EXTERNAL_URL);
