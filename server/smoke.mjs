@@ -12,7 +12,10 @@ const c={};
 async function call(who,path,method='GET',body,expected=200,from=origin){
  const response=await fetch(origin+'/api/'+path,{method,headers:{Origin:from,...(c[who]?{Cookie:c[who]}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
  const payload=await response.json();assert.equal(response.status,expected,method+' '+path+' '+JSON.stringify(payload));
- const cookie=response.headers.get('set-cookie');if(cookie)c[who]=cookie.split(';')[0];return payload;
+ const cookie=response.headers.get('set-cookie');
+ if(cookie&&['register','login'].includes(path))assert.ok(cookie.includes('Max-Age='+(body.rememberDevice===true?2592000:43200)));
+ if(cookie&&path==='password'&&who==='child')assert.match(cookie,/Max-Age=259[0-9]{4}/);
+ if(cookie)c[who]=cookie.split(';')[0];return payload;
 }
 const bill={title:'Cooking gas',amount:126050,category:'bills',place:'Local supplier',date:'2026-12-07',kind:'expense'};
 try{
@@ -42,7 +45,7 @@ try{
  const created=await call('owner','members','POST',{name:'Asha',relation:'daughter',gender:'female',password:'Orchid5719'},201);
  assert.equal(created.newUsername,'mira-patel.asha');
  assert.equal(created.members[1].relativeId,created.me.id);
- await call('child','login','POST',{username:created.newUsername,password:'Orchid5719'});
+ await call('child','login','POST',{username:created.newUsername,password:'Orchid5719',rememberDevice:true});
  await call('child','password','POST',{oldPassword:'Orchid5719',password:'Forest7129'});
  await call('child','members','POST',{name:'no'},403);
  await call('child','entries','POST',{...bill,date:'2026-02-31'},400);

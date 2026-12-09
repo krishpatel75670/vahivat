@@ -54,10 +54,11 @@ class Problem extends Error{ status:number;code:string; constructor(status:numbe
 const bad=(code='invalid')=>{throw new Problem(400,code);};
 function str(b:Row,k:string,min:number,max:number){const s=b[k];if(typeof s!=='string'||s.length>max||s.trim().length<min)bad(k==='password'?'passwordRule':'invalid');return (s as string).trim();}
 const cookieName=prod?'__Host-vahivat':'vahivat';
-const age=12*3600;
+const normalSessionSeconds=12*3600;
+function sessionSeconds(b:Row){return b.rememberDevice===true?30*24*3600:normalSessionSeconds;}
 function cookie(res:ServerResponse,token:string,seconds:number){res.setHeader('Set-Cookie',cookieName+'='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+seconds+(prod?'; Secure':''));}
 function token(req:IncomingMessage){return req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1]||'';}
-function newSession(res:ServerResponse,id:number){const t=randomBytes(32).toString('hex');run('INSERT INTO sessions VALUES(?,?,?)',hash(t),id,Date.now()+age*1000);cookie(res,t,age);}
+function newSession(res:ServerResponse,id:number,age:number){const t=randomBytes(32).toString('hex');run('INSERT INTO sessions VALUES(?,?,?)',hash(t),id,Date.now()+age*1000);cookie(res,t,age);}
 function requireMain(m:Row){if(m.role!=='main')throw new Problem(403,'denied');}
 function checkLimit(key:string,limit:number){const now=Math.floor(Date.now()/900000);const h=hash(key);const n=row('INSERT INTO throttles VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN start=excluded.start THEN count+1 ELSE 1 END,start=excluded.start RETURNING count',h,now)!.count;if(n>limit)throw new Problem(429,'slow');}
 async function body(req:IncomingMessage):Promise<Row>{
@@ -117,7 +118,7 @@ const server=createServer(async(req,res)=>{
   const owner=atomic(()=>{
    const familyId=Number(run('INSERT INTO families(name) VALUES(?)',family).lastInsertRowid);
    const id=Number(run("INSERT INTO members(familyId,name,username,password,role,relation,gender,phone,passwordRequired) VALUES(?,?,?,?,'main','main',?,?,0)",familyId,name,username(base),stored,gender,phone).lastInsertRowid);
-   newSession(res,id);
+   newSession(res,id,sessionSeconds(b));
    return row('SELECT * FROM members WHERE id=?',id)!;
   });
   return json(res,201,snapshot(owner));
@@ -134,10 +135,10 @@ const server=createServer(async(req,res)=>{
    run('DELETE FROM sessions WHERE expires<=?',Date.now());
    run('DELETE FROM throttles WHERE start<?',Math.floor(Date.now()/900000)-3);
    const prior=token(req);if(prior)run('DELETE FROM sessions WHERE token=?',hash(prior));
-   newSession(res,a.id);return json(res,200,snapshot(a));
+   newSession(res,a.id,sessionSeconds(b));return json(res,200,snapshot(a));
  }
  const t=token(req);
- const m=t&&/^[a-f0-9]{64}$/.test(t)?row('SELECT m.* FROM sessions s JOIN members m ON m.id=s.memberId WHERE s.token=? AND s.expires>? AND m.removedAt IS NULL',hash(t),Date.now()):null;
+ const m=t&&/^[a-f0-9]{64}$/.test(t)?row('SELECT m.*,s.expires AS sessionExpires FROM sessions s JOIN members m ON m.id=s.memberId WHERE s.token=? AND s.expires>? AND m.removedAt IS NULL',hash(t),Date.now()):null;
  if(!m)throw new Problem(401,'signInRequired');
  if(method==='POST'&&path==='/api/logout'){run('DELETE FROM sessions WHERE token=?',hash(t));cookie(res,'',0);return json(res,200,{ok:true});}
  if(method==='GET'&&path==='/api/state')return json(res,200,snapshot(m));
@@ -148,7 +149,7 @@ const server=createServer(async(req,res)=>{
   if(typeof old!=='string'||old.length>128||!await verify(old,m.password))throw new Problem(400,'badLogin');
   if(p===old)bad('differentPassword');
   const h=await passHash(p);
-  atomic(()=>{const change=run('UPDATE members SET password=?,passwordRequired=0 WHERE id=? AND password=? AND removedAt IS NULL',h,m.id,m.password);if(!change.changes)throw new Problem(409,'signInRequired');run('DELETE FROM sessions WHERE memberId=?',m.id);newSession(res,m.id);});
+  atomic(()=>{const change=run('UPDATE members SET password=?,passwordRequired=0 WHERE id=? AND password=? AND removedAt IS NULL',h,m.id,m.password);if(!change.changes)throw new Problem(409,'signInRequired');run('DELETE FROM sessions WHERE memberId=?',m.id);newSession(res,m.id,Math.max(1,Math.ceil((m.sessionExpires-Date.now())/1000)));});
   m.passwordRequired=0;return json(res,200,snapshot(m));
  }
  if(m.passwordRequired)throw new Problem(403,'changeFirst');

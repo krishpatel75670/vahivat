@@ -35,6 +35,8 @@ export default function App(){
  const [data,setData]=useState<Snapshot|null>(null),[page,setPage]=useState<Page>('dashboard');
  const [err,setErr]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [register,setRegister]=useState(false),[ownerName,setOwnerName]=useState(''),[familyName,setFamilyName]=useState('');
+ const [rememberDevice,setRememberDevice]=useState(androidApp);
+ const [restoreFailed,setRestoreFailed]=useState(false),[restoreAttempt,setRestoreAttempt]=useState(0);
  const [ownerPhone,setOwnerPhone]=useState(''),[ownerGender,setOwnerGender]=useState('preferNot');
  const [user,setUser]=useState(''),[secret,setSecret]=useState(''),[next,setNext]=useState('');
  const [member,setMember]=useState<number|null>(null),[edit,setEdit]=useState<Entry|null>(null),[target,setTarget]=useState<Entry|null>(null),[reason,setReason]=useState('');
@@ -44,7 +46,13 @@ export default function App(){
  const [person,setPerson]=useState({name:'',relation:'',relativeId:null as number|null,phone:'',gender:'',password:''});
  const w=lang==='gu'?gu:en;
  const t=(v:string)=>w[v as Word]||v;
- useEffect(()=>{try{const saved=localStorage.getItem('vahivat-language')==='en'?'en':'gu';setLang(saved);document.documentElement.lang=saved;}catch{};api('state').then(setData).catch(e=>{if(e.message!=='signInRequired')setErr('network');}).finally(()=>setReady(true));},[]);
+ useEffect(()=>{try{const saved=localStorage.getItem('vahivat-language')==='en'?'en':'gu';setLang(saved);document.documentElement.lang=saved;}catch{};let active=true;
+ setReady(false);setRestoreFailed(false);
+ api('state').then(state=>{if(active)setData(state);}).catch(e=>{
+  if(active&&e.message!=='signInRequired')setRestoreFailed(true);
+ }).finally(()=>{if(active)setReady(true);});
+ return ()=>{active=false;};
+ },[restoreAttempt]);
  const accountId=data?.me.id;
  useEffect(()=>{
   if(!accountId||busy||demo)return;
@@ -83,6 +91,7 @@ export default function App(){
  });
  const getName=(id:number)=>data?.members.find(m=>m.id===id)?.name||'';
  const options=(labels:readonly string[],value:string,onSelect:(x:string)=>void)=><View style={s.row}>{labels.map(v=><Btn key={v} label={t(v)} selected={v===value} onPress={()=>onSelect(v)}/>)}</View>;
+ const rememberChoice=<label className="remember-device"><input type="checkbox" checked={rememberDevice} onChange={e=>setRememberDevice(e.target.checked)}/>{w.rememberDevice}</label>;
  const allIncome=data?.members.reduce((total,m)=>total+m.income,0)||0, allExpense=data?.members.reduce((total,m)=>total+m.expense,0)||0;
  const balance=allIncome-allExpense;
  const flowShare=(amount:number)=>(allIncome+allExpense?100*amount/(allIncome+allExpense):0)+'%';
@@ -124,20 +133,20 @@ export default function App(){
    {demo&&<View style={s.ok}><Text style={s.label}>{lang==='gu'?'નમૂનો · અહીં સાચી વ્યક્તિગત કે નાણાકીય માહિતી ન લખો. ફરી ખોલવાથી ફેરફારો દૂર થશે.':'Sample preview · Use fictional information only. Changes reset when you reload.'}</Text></View>}
    {!!err&&<View accessibilityRole="alert" style={s.error}><Text style={s.errorText}>{t(err)}</Text></View>}
    {!!notice&&<View accessibilityRole="alert" style={s.ok}><Text style={s.label}>{notice.startsWith('loginName:')?w.username+': '+notice.slice(10):notice.startsWith('created:')?w.created+' '+notice.slice(8):t(notice)}</Text></View>}
-   {!ready?<Text style={s.muted}>{w.loading}</Text>:!data?<section className="welcome"><aside className="welcome-art"><img src="/vahivat.png" alt=""/><h1>{lang==='gu'?'વહીવટ':'Vahivat'}</h1><p>{register?w.registerIntro:w.signInIntro}</p></aside><div className="welcome-form"><Title>{register?w.createAccount:w.signIn}</Title>
+   {!ready?<Text style={s.muted}>{w.loading}</Text>:restoreFailed?<Panel><Text style={s.muted}>{w.network}</Text><Btn label={w.retry} onPress={()=>setRestoreAttempt(n=>n+1)}/></Panel>:!data?<section className="welcome"><aside className="welcome-art"><img src="/vahivat.png" alt=""/><h1>{lang==='gu'?'વહીવટ':'Vahivat'}</h1><p>{register?w.registerIntro:w.signInIntro}</p></aside><div className="welcome-form"><Title>{register?w.createAccount:w.signIn}</Title>
     {register?<><Field label={w.name} value={ownerName} set={setOwnerName} autoComplete="name" maxLength={80}/>
      <Field label={w.familyName} value={familyName} set={setFamilyName} maxLength={80}/>
      <Field label={w.phone+' ('+w.optional+')'} value={ownerPhone} set={setOwnerPhone} keyboardType="phone-pad" maxLength={20}/>
      <Text style={s.label}>{w.gender}</Text>{options(genders,ownerGender,setOwnerGender)}
-     <Field label={w.passwordLabel} value={secret} set={setSecret} secureTextEntry autoComplete="new-password" hint={w.passwordRule} maxLength={128}/>
+     <Field label={w.passwordLabel} value={secret} set={setSecret} secureTextEntry autoComplete="new-password" hint={w.passwordRule} maxLength={128}/>{rememberChoice}
      <Btn label={w.createAccount} tone="primary" disabled={busy} onPress={()=>task(async()=>{
-      const account=await api('register','POST',{name:ownerName,family:familyName,password:secret,phone:ownerPhone,gender:ownerGender});
+      const account=await api('register','POST',{name:ownerName,family:familyName,password:secret,phone:ownerPhone,gender:ownerGender,rememberDevice});
       setData(account);setUser(account.me.username);setSecret('');setOwnerName('');setFamilyName('');setOwnerPhone('');setOwnerGender('preferNot');setRegister(false);go('dashboard');setNotice('loginName:'+account.me.username);
      })}/>
     </>:<>
     <Field label={w.username} value={user} set={setUser} autoCapitalize="none" autoComplete="username" maxLength={120}/>
     <Field label={w.passwordLabel} value={secret} set={setSecret} secureTextEntry autoComplete="current-password" maxLength={128}/>
-    <Btn label={w.signIn} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('login','POST',{username:user,password:secret}));setSecret('');go('dashboard');})}/>
+    {rememberChoice}<Btn label={w.signIn} tone="primary" disabled={busy} onPress={()=>task(async()=>{setData(await api('login','POST',{username:user,password:secret,rememberDevice}));setSecret('');go('dashboard');})}/>
     </>}<Btn label={register?w.backToLogin:w.createAccount} disabled={busy} onPress={()=>{setSecret('');setErr('');setNotice('');setRegister(!register);}}/>
    </div></section>:forced||page==='profile'?<View style={s.auth}><Panel><Title>{w.profile}</Title>
     {[[w.name,data.me.name],[w.username,data.me.username],[w.familyName,data.family],[w.relation,t(data.me.relation)],[w.gender,t(data.me.gender)],[w.phone,data.me.phone||'—']].map(([label,value])=><View key={label} style={s.recordHead}><Text style={s.muted}>{label}</Text><Text style={s.label}>{value}</Text></View>)}
